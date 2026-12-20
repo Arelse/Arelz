@@ -1,0 +1,62 @@
+name: Build Arelz iOS (simulator)
+
+# Unsigned build for the iOS Simulator. A device or TestFlight build needs
+# an Apple Developer account, which this project does not have yet.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios-sim,wasm32-unknown-unknown
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install Trunk
+        uses: taiki-e/install-action@v2
+        with:
+          tool: trunk
+
+      - name: Install Tauri CLI
+        run: cargo install tauri-cli --version "^2" --locked
+
+      - name: Build frontend (Leptos to WebAssembly)
+        run: trunk build --release
+
+      - name: Generate Xcode project
+        run: cargo tauri ios init
+
+      - name: Build for simulator without signing
+        working-directory: src-tauri/gen/apple
+        run: |
+          xcodebuild -list
+          xcodebuild \
+            -project arelz.xcodeproj \
+            -scheme arelz_iOS \
+            -sdk iphonesimulator \
+            -configuration Debug \
+            -arch arm64 \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Package simulator app
+        working-directory: src-tauri/gen/apple/build/Debug-iphonesimulator
+        run: zip -r "$GITHUB_WORKSPACE/Arelz-simulator.zip" Arelz.app
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: arelz-ios-simulator
+          path: Arelz-simulator.zip
+          if-no-files-found: warn
+          
