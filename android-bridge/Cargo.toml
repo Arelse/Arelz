@@ -1,0 +1,12 @@
+[package]
+name = "arelz-android"
+version = "1.0.0"
+edition = "2021"
+
+[lib]
+name = "arelz_android"
+crate-type = ["cdylib"]
+
+[dependencies]
+arelz-core = { path = "../core" }
+jni = "0.21"
