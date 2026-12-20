@@ -1,0 +1,60 @@
+"""Generate the Arelz app icon (1024x1024 PNG) using only the Python standard library.
+
+Usage:
+    python3 tools/make_icon.py src-tauri/icons/icon.png
+"""
+import math
+import os
+import struct
+import sys
+import zlib
+
+W = H = 1024
+BLUE = (10, 108, 255)
+WHITE = (255, 255, 255)
+CORNER_RADIUS = 180  # rounded-square corners; outside them is transparent
+
+
+def inside_rounded_square(x, y):
+    # Clamp the point into the inner rectangle, then check distance to that point.
+    cx = min(max(x, CORNER_RADIUS), W - 1 - CORNER_RADIUS)
+    cy = min(max(y, CORNER_RADIUS), H - 1 - CORNER_RADIUS)
+    return math.hypot(x - cx, y - cy) <= CORNER_RADIUS
+
+
+def pixel(x, y):
+    if not inside_rounded_square(x, y):
+        return (0, 0, 0, 0)
+    # Magnifier: a ring centred up-left, with a handle running down-right.
+    ox, oy = 472, 472
+    d = math.hypot(x - ox, y - oy)
+    ring = 230 <= d <= 300
+    u = ((x - ox) + (y - oy)) / math.sqrt(2)  # position along the handle's diagonal
+    v = ((x - ox) - (y - oy)) / math.sqrt(2)  # distance across the handle
+    handle = abs(v) <= 35 and 260 <= u <= 430
+    return WHITE + (255,) if ring or handle else BLUE + (255,)
+
+
+def png_bytes(width, height, pixel_fn):
+    raw = bytearray()
+    for y in range(height):
+        raw.append(0)  # PNG filter type: none
+        for x in range(width):
+            raw.extend(pixel_fn(x, y))
+
+    def chunk(tag, data):
+        return (struct.pack(">I", len(data)) + tag + data
+                + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF))
+
+    return (b"\x89PNG\r\n\x1a\n"
+            + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(bytes(raw), 9))
+            + chunk(b"IEND", b""))
+
+
+if __name__ == "__main__":
+    out = sys.argv[1] if len(sys.argv) > 1 else "icon.png"
+    os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
+    with open(out, "wb") as f:
+        f.write(png_bytes(W, H, pixel))
+    print("wrote", out)
