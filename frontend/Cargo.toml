@@ -1,0 +1,8 @@
+[package]
+name = "arelz-frontend"
+version = "1.0.0"
+edition = "2021"
+
+[dependencies]
+arelz-core = { path = "../core" }
+leptos = { version = "0.7", features = ["csr"] }
